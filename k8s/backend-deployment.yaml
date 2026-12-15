@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: edutrack-backend:v1.0.0
+          image: sakshigm2006/edutrack-backend:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5001

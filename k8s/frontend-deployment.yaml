@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: edutrack-frontend:v1.0.0
+          image: sakshigm2006/edutrack-frontend:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
