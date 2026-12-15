@@ -4,7 +4,15 @@ const materialSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
-    resourceUrl: { type: String, trim: true, required: true },
+    materialType: {
+      type: String,
+      enum: ['video', 'pdf', 'note', 'link'],
+      default: 'link'
+    },
+    resourceUrl: { type: String, trim: true, default: '' },
+    content: { type: String, trim: true, default: '' },
+    filePath: { type: String, default: '' },
+    fileOriginalName: { type: String, default: '' },
     addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   },
   { timestamps: true }

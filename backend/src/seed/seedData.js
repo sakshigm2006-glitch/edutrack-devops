@@ -1,4 +1,6 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const { connectDB } = require('../config/db');
 const User = require('../models/User');
@@ -7,6 +9,37 @@ const Assignment = require('../models/Assignment');
 const Submission = require('../models/Submission');
 const Attendance = require('../models/Attendance');
 const Notification = require('../models/Notification');
+
+function createSamplePdf(filename, heading, bodyLine) {
+  const dir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, filename);
+  const safeHeading = heading.replace(/[()\\]/g, '');
+  const safeBody = bodyLine.replace(/[()\\]/g, '');
+  const stream = `BT /F1 16 Tf 50 750 Td (${safeHeading}) Tj /F1 11 Tf 0 -28 Td (${safeBody}) Tj ET`;
+  const pdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length ${stream.length} >> stream
+${stream}
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000390 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+460
+%%EOF`;
+  fs.writeFileSync(filePath, pdf, 'utf8');
+  return `/uploads/${filename}`;
+}
 
 async function seed() {
   await connectDB();
@@ -19,6 +52,17 @@ async function seed() {
     Attendance.deleteMany({}),
     Notification.deleteMany({})
   ]);
+
+  const mlPdfPath = createSamplePdf(
+    'ai501-ml-notes.pdf',
+    'AI501 - Machine Learning Foundations Lecture Notes',
+    'Topics: Linear Regression, Cost Function MSE, Gradient Descent & Evaluation Metrics.'
+  );
+  const devopsPdfPath = createSamplePdf(
+    'do506-devops-guide.pdf',
+    'DO506 - DevOps & Cloud Automation Lab Manual',
+    'Topics: Multi-stage Dockerfiles, Kubernetes Deployments, Jenkins CI/CD & SonarQube.'
+  );
 
   const admin = await User.create({
     name: 'Dr. Ananya Rao',
@@ -48,7 +92,7 @@ async function seed() {
   });
 
   const student1 = await User.create({
-    name: 'Sakshi Patel',
+    name: 'Aarav Sharma',
     email: 'student@edutrack.edu',
     password: 'Password123!',
     role: 'student',
@@ -75,8 +119,32 @@ async function seed() {
     students: [student1._id, student2._id],
     materials: [
       {
-        title: 'Lecture 1: Linear & Logistic Regression',
-        description: 'Slides and gradient descent derivations',
+        title: 'Video Lecture: Gradient Descent & Linear Regression',
+        description: 'Visual intuition of cost functions and optimization',
+        materialType: 'video',
+        resourceUrl: 'https://www.youtube.com/watch?v=IHZwWFHWa-w',
+        addedBy: faculty1._id
+      },
+      {
+        title: 'Unit 1 Lecture Notes (PDF)',
+        description: 'Downloadable PDF summary of regression and metrics',
+        materialType: 'pdf',
+        filePath: mlPdfPath,
+        fileOriginalName: 'ai501-ml-notes.pdf',
+        addedBy: faculty1._id
+      },
+      {
+        title: 'Key Formulas & Study Summary',
+        description: 'Quick revision sheet before Unit 1 quiz',
+        materialType: 'note',
+        content:
+          '1. Mean Squared Error (MSE) = (1/n) * sum((y - y_hat)^2)\n2. Gradient Descent update: w := w - alpha * dJ/dw\n3. Always split data into Train / Validation / Test sets before feature scaling.',
+        addedBy: faculty1._id
+      },
+      {
+        title: 'Scikit-Learn Official Documentation',
+        description: 'Reference guide for supervised learning algorithms',
+        materialType: 'link',
         resourceUrl: 'https://scikit-learn.org/stable/user_guide.html',
         addedBy: faculty1._id
       }
@@ -93,8 +161,24 @@ async function seed() {
     students: [student1._id, student2._id],
     materials: [
       {
-        title: 'Docker & Kubernetes Lab Guide',
-        description: 'Multi-stage builds and Kubernetes manifests',
+        title: 'Video Tutorial: Docker & Kubernetes Crash Course',
+        description: 'Containers, Pods, Deployments, Services, and Ingress explained',
+        materialType: 'video',
+        resourceUrl: 'https://www.youtube.com/watch?v=X48VuDVv0do',
+        addedBy: faculty2._id
+      },
+      {
+        title: 'DevOps Lab Manual (PDF)',
+        description: 'Step-by-step lab manual for Docker, K8s & Jenkins',
+        materialType: 'pdf',
+        filePath: devopsPdfPath,
+        fileOriginalName: 'do506-devops-guide.pdf',
+        addedBy: faculty2._id
+      },
+      {
+        title: 'Kubernetes Official Documentation',
+        description: 'Reference for Deployments, Services, ConfigMaps, and Secrets',
+        materialType: 'link',
         resourceUrl: 'https://kubernetes.io/docs/home/',
         addedBy: faculty2._id
       }

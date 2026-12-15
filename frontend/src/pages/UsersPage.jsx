@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '../api/client';
 import { useToast } from '../context/ToastContext';
 
 export default function UsersPage() {
   const toast = useToast();
+  const [searchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
-  const [roleFilter, setRoleFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState(() => searchParams.get('role') || '');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({

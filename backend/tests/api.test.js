@@ -113,6 +113,23 @@ describe('EduTrack REST API Integration Tests', () => {
       .send({ studentId });
     expect(enrollRes.statusCode).toBe(200);
     expect(enrollRes.body.course.students.length).toBe(1);
+
+    const matRes = await request(app)
+      .post(`/api/courses/${courseId}/materials`)
+      .set('Authorization', `Bearer ${facultyToken}`)
+      .send({
+        title: 'Intro Video Lecture',
+        materialType: 'video',
+        resourceUrl: 'https://www.youtube.com/watch?v=IHZwWFHWa-w'
+      });
+    expect(matRes.statusCode).toBe(201);
+    expect(matRes.body.materials.length).toBe(1);
+
+    const delMatRes = await request(app)
+      .delete(`/api/courses/${courseId}/materials/${matRes.body.materials[0]._id}`)
+      .set('Authorization', `Bearer ${facultyToken}`);
+    expect(delMatRes.statusCode).toBe(200);
+    expect(delMatRes.body.materials.length).toBe(0);
   });
 
   test('Assignments: Faculty creates assignment, student submits, faculty grades', async () => {

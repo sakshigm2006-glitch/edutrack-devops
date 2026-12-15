@@ -177,28 +177,60 @@ const unenrollStudent = asyncHandler(async (req, res) => {
   course.students = course.students.filter((id) => id.toString() !== studentId);
   await course.save();
 
-  res.json({ message: 'Student removed from course' });
+  const populated = await Course.findById(course._id)
+    .populate('faculty', 'name email department')
+    .populate('students', 'name email enrollmentId department');
+
+  res.json({ message: 'Student removed from course', course: populated });
 });
 
 const addMaterial = asyncHandler(async (req, res) => {
   const course = await getAuthorizedCourse(req.params.id, req.user, 'manage');
-  const { title, description, resourceUrl } = req.body;
+  const { title, description, materialType, resourceUrl, content } = req.body;
+
+  const allowedTypes = new Set(['video', 'pdf', 'note', 'link']);
+  const safeType = allowedTypes.has(materialType) ? materialType : 'link';
+  const filePath = req.file ? `/uploads/${req.file.filename}` : '';
+  const fileOriginalName = req.file ? req.file.originalname : '';
+  const cleanUrl = (resourceUrl || '').trim();
+  const cleanContent = (content || '').trim();
+
+  if (!cleanUrl && !filePath && !cleanContent) {
+    throw new AppError('Provide a resource URL, upload a file, or enter note content', 400);
+  }
 
   course.materials.push({
-    title,
-    description: description || '',
-    resourceUrl,
+    title: (title || '').trim(),
+    description: (description || '').trim(),
+    materialType: filePath && safeType === 'link' ? 'pdf' : safeType,
+    resourceUrl: cleanUrl,
+    content: cleanContent,
+    filePath,
+    fileOriginalName,
     addedBy: req.user._id
   });
   await course.save();
 
   await notifyUsers(course.students, {
-    title: `New Material in ${course.code}`,
+    title: `New ${safeType.toUpperCase()} in ${course.code}`,
     message: `${title} has been added to ${course.title}.`,
     type: 'course'
   });
 
   res.status(201).json({ message: 'Course material added', materials: course.materials });
+});
+
+const deleteMaterial = asyncHandler(async (req, res) => {
+  const course = await getAuthorizedCourse(req.params.id, req.user, 'manage');
+  const before = course.materials.length;
+  course.materials = course.materials.filter(
+    (m) => m._id.toString() !== req.params.materialId
+  );
+  if (course.materials.length === before) {
+    throw new AppError('Material not found', 404);
+  }
+  await course.save();
+  res.json({ message: 'Material removed', materials: course.materials });
 });
 
 module.exports = {
@@ -209,5 +241,6 @@ module.exports = {
   deleteCourse,
   enrollStudent,
   unenrollStudent,
-  addMaterial
+  addMaterial,
+  deleteMaterial
 };

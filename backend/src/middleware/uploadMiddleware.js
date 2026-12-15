@@ -7,12 +7,16 @@ const ALLOWED_EXTENSIONS = new Set([
   '.pdf',
   '.doc',
   '.docx',
+  '.ppt',
+  '.pptx',
   '.txt',
   '.md',
   '.zip',
   '.png',
   '.jpg',
-  '.jpeg'
+  '.jpeg',
+  '.mp4',
+  '.webm'
 ]);
 
 const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads');
@@ -37,7 +41,7 @@ function fileFilter(_req, file, cb) {
   if (!ALLOWED_EXTENSIONS.has(ext)) {
     return cb(
       new AppError(
-        'Unsupported file type. Allowed: pdf, doc, docx, txt, md, zip, png, jpg, jpeg',
+        'Unsupported file type. Allowed: pdf, doc, docx, ppt, pptx, txt, md, zip, png, jpg, jpeg, mp4, webm',
         400
       )
     );
@@ -48,7 +52,7 @@ function fileFilter(_req, file, cb) {
 const uploadSubmissionFile = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }
+  limits: { fileSize: 20 * 1024 * 1024 }
 });
 
 module.exports = { uploadSubmissionFile, uploadDir };

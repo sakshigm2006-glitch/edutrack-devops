@@ -8,10 +8,12 @@ const {
   deleteCourse,
   enrollStudent,
   unenrollStudent,
-  addMaterial
+  addMaterial,
+  deleteMaterial
 } = require('../controllers/courseController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const { handleValidation } = require('../middleware/validateMiddleware');
+const { uploadSubmissionFile } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -41,12 +43,12 @@ router.delete('/:id/enroll/:studentId', authorize('admin'), unenrollStudent);
 router.post(
   '/:id/materials',
   authorize('admin', 'faculty'),
-  [
-    body('title').trim().notEmpty().withMessage('Material title is required'),
-    body('resourceUrl').trim().notEmpty().withMessage('Resource URL or reference is required')
-  ],
+  uploadSubmissionFile.single('file'),
+  [body('title').trim().notEmpty().withMessage('Material title is required')],
   handleValidation,
   addMaterial
 );
+
+router.delete('/:id/materials/:materialId', authorize('admin', 'faculty'), deleteMaterial);
 
 module.exports = router;
