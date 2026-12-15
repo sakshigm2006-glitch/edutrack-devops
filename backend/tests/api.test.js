@@ -6,11 +6,19 @@ const app = require('../src/app');
 let mongoServer;
 
 beforeAll(async () => {
-  mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
+  if (process.env.TEST_MONGO_URI) {
+    await mongoose.connect(process.env.TEST_MONGO_URI);
+    await mongoose.connection.db.dropDatabase();
+  } else {
+    mongoServer = await MongoMemoryServer.create();
+    await mongoose.connect(mongoServer.getUri());
+  }
 });
 
 afterAll(async () => {
+  if (process.env.TEST_MONGO_URI && mongoose.connection.readyState === 1) {
+    await mongoose.connection.db.dropDatabase();
+  }
   await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
 });

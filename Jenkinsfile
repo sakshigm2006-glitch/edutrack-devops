@@ -27,7 +27,10 @@ pipeline {
         stage('Backend Dependencies & Tests') {
             steps {
                 sh '''
-                    docker run --rm --volumes-from jenkins -w "${WORKSPACE}/backend" node:22-alpine \
+                    docker run --rm --volumes-from jenkins \
+                    -w "${WORKSPACE}/backend" \
+                    -e TEST_MONGO_URI="mongodb://host.docker.internal:27017/edutrack_jest_test" \
+                    node:22-alpine \
                     sh -c "npm ci && npm test"
                 '''
             }
