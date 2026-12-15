@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         PROJECT_NAME   = 'EduTrack LMS'
-        DOCKERHUB_USER = credentials('dockerhub-username')
+        DOCKERHUB_USER = 'sakshigm2006'
         FRONTEND_IMAGE = "${DOCKERHUB_USER}/edutrack-frontend"
         BACKEND_IMAGE  = "${DOCKERHUB_USER}/edutrack-backend"
         IMAGE_TAG      = "v${BUILD_NUMBER}"
@@ -13,7 +13,7 @@ pipeline {
         stage('Slack Notify: Pipeline Started') {
             steps {
                 script {
-                    notifySlack('STARTED', "Pipeline #${BUILD_NUMBER} started for ${PROJECT_NAME}.\nBuild URL: ${BUILD_URL}")
+                    notifySlack('STARTED', "Pipeline #${env.BUILD_NUMBER} started for ${env.PROJECT_NAME}.\nBuild URL: ${env.BUILD_URL}")
                 }
             }
         }
@@ -78,7 +78,7 @@ pipeline {
                     """
                 }
                 script {
-                    notifySlack('DOCKER_PUSHED', "Docker images pushed for ${PROJECT_NAME} (${IMAGE_TAG} and latest).\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
+                    notifySlack('DOCKER_PUSHED', "Docker images pushed for ${env.PROJECT_NAME} (${env.IMAGE_TAG} and latest).\nBuild #${env.BUILD_NUMBER}: ${env.BUILD_URL}")
                 }
             }
         }
@@ -105,7 +105,7 @@ pipeline {
                     """
                 }
                 script {
-                    notifySlack('K8S_DEPLOYED', "Kubernetes deployment verified for ${PROJECT_NAME} (${IMAGE_TAG}).\nLive URL: http://localhost:3000\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
+                    notifySlack('K8S_DEPLOYED', "Kubernetes deployment verified for ${env.PROJECT_NAME} (${env.IMAGE_TAG}).\nLive URL: http://localhost:3000\nBuild #${env.BUILD_NUMBER}: ${env.BUILD_URL}")
                 }
             }
         }
@@ -114,23 +114,21 @@ pipeline {
     post {
         success {
             script {
-                notifySlack('SUCCESS', "Build #${BUILD_NUMBER} SUCCEEDED for ${PROJECT_NAME}! Updated website is live at http://localhost:3000.\nBuild URL: ${BUILD_URL}")
+                notifySlack('SUCCESS', "Build #${env.BUILD_NUMBER} SUCCEEDED for EduTrack LMS! Updated website is live at http://localhost:3000.\nBuild URL: ${env.BUILD_URL}")
             }
         }
         failure {
             script {
-                notifySlack('FAILURE', "Build #${BUILD_NUMBER} FAILED for ${PROJECT_NAME}. Check Jenkins console logs.\nBuild URL: ${BUILD_URL}")
+                notifySlack('FAILURE', "Build #${env.BUILD_NUMBER} FAILED for EduTrack LMS. Check Jenkins console logs.\nBuild URL: ${env.BUILD_URL}")
             }
         }
     }
 }
 
-def notifySlack(String status, String details) {
+def notifySlack(String status, String messageText) {
     withCredentials([string(credentialsId: 'slack-webhook-url', variable: 'SLACK_WEBHOOK')]) {
-        def jsonPayload = groovy.json.JsonOutput.toJson([
-            text: "*[EduTrack CI/CD] Status: ${status}*\n${details}"
-        ])
-        writeFile file: '.slack-payload.json', text: jsonPayload
+        def safeMsg = messageText.replace('"', '\\"').replace('\n', '\\n')
+        writeFile file: '.slack-payload.json', text: "{\"text\":\"*[EduTrack CI/CD] ${status}*\\n${safeMsg}\"}"
         sh 'curl -s -X POST -H "Content-type: application/json" --data @.slack-payload.json "$SLACK_WEBHOOK" && rm -f .slack-payload.json || true'
     }
 }
