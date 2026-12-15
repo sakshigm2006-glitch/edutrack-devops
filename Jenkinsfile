@@ -7,14 +7,13 @@ pipeline {
         FRONTEND_IMAGE = "${DOCKERHUB_USER}/edutrack-frontend"
         BACKEND_IMAGE  = "${DOCKERHUB_USER}/edutrack-backend"
         IMAGE_TAG      = "v${BUILD_NUMBER}"
-        SONAR_HOST_URL = 'http://sonarqube:9000'
     }
 
     stages {
         stage('Slack Notify: Pipeline Started') {
             steps {
                 script {
-                    notifySlack('STARTED', "Pipeline *#${BUILD_NUMBER}* started for *${PROJECT_NAME}*.\nBuild URL: ${BUILD_URL}")
+                    notifySlack('STARTED', "Pipeline #${BUILD_NUMBER} started for ${PROJECT_NAME}.\nBuild URL: ${BUILD_URL}")
                 }
             }
         }
@@ -28,7 +27,7 @@ pipeline {
         stage('Backend Dependencies & Tests') {
             steps {
                 sh '''
-                    docker run --rm -v "${WORKSPACE}/backend:/app" -w /app node:22-alpine \
+                    docker run --rm --volumes-from jenkins -w "${WORKSPACE}/backend" node:22-alpine \
                     sh -c "npm ci && npm test"
                 '''
             }
@@ -37,7 +36,7 @@ pipeline {
         stage('Frontend Dependencies, Tests & Build') {
             steps {
                 sh '''
-                    docker run --rm -v "${WORKSPACE}/frontend:/app" -w /app node:22-alpine \
+                    docker run --rm --volumes-from jenkins -w "${WORKSPACE}/frontend" node:22-alpine \
                     sh -c "npm ci && npm test && npm run build"
                 '''
             }
@@ -47,9 +46,8 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
                     sh '''
-                        docker run --rm \
-                        --network host \
-                        -v "${WORKSPACE}:/usr/src" \
+                        docker run --rm --volumes-from jenkins \
+                        -w "${WORKSPACE}" \
                         -e SONAR_HOST_URL="http://host.docker.internal:9000" \
                         -e SONAR_TOKEN="${SONAR_TOKEN}" \
                         sonarsource/sonar-scanner-cli:latest
@@ -80,7 +78,7 @@ pipeline {
                     """
                 }
                 script {
-                    notifySlack('DOCKER_PUSHED', "Docker images pushed for *${PROJECT_NAME}* (`${IMAGE_TAG}` & `latest`).\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
+                    notifySlack('DOCKER_PUSHED', "Docker images pushed for ${PROJECT_NAME} (${IMAGE_TAG} and latest).\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
                 }
             }
         }
@@ -89,24 +87,25 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: 'kubeconfig-file', variable: 'KUBECONFIG_FILE')]) {
                     sh """
-                        docker run --rm --network host \
-                        -v "\${KUBECONFIG_FILE}:/tmp/kubeconfig:ro" \
-                        -v "${WORKSPACE}/k8s:/k8s:ro" \
-                        -e KUBECONFIG=/tmp/kubeconfig \
+                        docker run --rm --volumes-from jenkins \
+                        -w "${WORKSPACE}" \
+                        -e KUBECONFIG=/tmp/k8s.cfg \
                         alpine/k8s:1.31.1 sh -c "
-                            kubectl apply -f /k8s/namespace.yaml && \
-                            kubectl apply -f /k8s/configmap.yaml -f /k8s/mongo-pvc.yaml -f /k8s/mongo-deployment.yaml && \
-                            kubectl apply -f /k8s/backend-deployment.yaml -f /k8s/frontend-deployment.yaml && \
-                            kubectl set image deployment/edutrack-backend backend=${BACKEND_IMAGE}:${IMAGE_TAG} -n edutrack && \
-                            kubectl set image deployment/edutrack-frontend frontend=${FRONTEND_IMAGE}:${IMAGE_TAG} -n edutrack && \
-                            kubectl rollout status deployment/edutrack-backend -n edutrack --timeout=120s && \
-                            kubectl rollout status deployment/edutrack-frontend -n edutrack --timeout=120s && \
-                            kubectl get pods,svc -n edutrack
+                            sed 's/127.0.0.1/host.docker.internal/g' '${KUBECONFIG_FILE}' > /tmp/k8s.cfg && \
+                            kubectl --tls-server-name=kubernetes apply -f k8s/namespace.yaml && \
+                            kubectl --tls-server-name=kubernetes apply -f k8s/configmap.yaml -f k8s/mongo-pvc.yaml -f k8s/mongo-deployment.yaml && \
+                            kubectl --tls-server-name=kubernetes apply -f k8s/backend-deployment.yaml -f k8s/frontend-deployment.yaml && \
+                            kubectl --tls-server-name=kubernetes set image deployment/edutrack-backend backend=${BACKEND_IMAGE}:${IMAGE_TAG} -n edutrack && \
+                            kubectl --tls-server-name=kubernetes set image deployment/edutrack-frontend frontend=${FRONTEND_IMAGE}:${IMAGE_TAG} -n edutrack && \
+                            kubectl --tls-server-name=kubernetes rollout status deployment/edutrack-backend -n edutrack --timeout=120s && \
+                            kubectl --tls-server-name=kubernetes rollout status deployment/edutrack-frontend -n edutrack --timeout=120s && \
+                            kubectl --tls-server-name=kubernetes get pods,svc -n edutrack
                         "
+                        curl -sf http://host.docker.internal:3000/api/health
                     """
                 }
                 script {
-                    notifySlack('K8S_DEPLOYED', "Kubernetes deployment verified for *${PROJECT_NAME}* (`${IMAGE_TAG}`).\nLive URL: http://localhost:3000\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
+                    notifySlack('K8S_DEPLOYED', "Kubernetes deployment verified for ${PROJECT_NAME} (${IMAGE_TAG}).\nLive URL: http://localhost:3000\nBuild #${BUILD_NUMBER}: ${BUILD_URL}")
                 }
             }
         }
@@ -115,12 +114,12 @@ pipeline {
     post {
         success {
             script {
-                notifySlack('SUCCESS', "Build *#${BUILD_NUMBER}* SUCCEEDED for *${PROJECT_NAME}*! Updated app is live.\nBuild URL: ${BUILD_URL}")
+                notifySlack('SUCCESS', "Build #${BUILD_NUMBER} SUCCEEDED for ${PROJECT_NAME}! Updated website is live at http://localhost:3000.\nBuild URL: ${BUILD_URL}")
             }
         }
         failure {
             script {
-                notifySlack('FAILURE', "Build *#${BUILD_NUMBER}* FAILED for *${PROJECT_NAME}*. Check Jenkins logs.\nBuild URL: ${BUILD_URL}")
+                notifySlack('FAILURE', "Build #${BUILD_NUMBER} FAILED for ${PROJECT_NAME}. Check Jenkins console logs.\nBuild URL: ${BUILD_URL}")
             }
         }
     }
@@ -128,10 +127,10 @@ pipeline {
 
 def notifySlack(String status, String details) {
     withCredentials([string(credentialsId: 'slack-webhook-url', variable: 'SLACK_WEBHOOK')]) {
-        def payload = "{\"text\":\"*[EduTrack CI/CD] Status: ${status}*\\n${details}\"}"
-        sh """
-            curl -s -X POST -H 'Content-type: application/json' \
-            --data '${payload}' "\${SLACK_WEBHOOK}" || true
-        """
+        def jsonPayload = groovy.json.JsonOutput.toJson([
+            text: "*[EduTrack CI/CD] Status: ${status}*\n${details}"
+        ])
+        writeFile file: '.slack-payload.json', text: jsonPayload
+        sh 'curl -s -X POST -H "Content-type: application/json" --data @.slack-payload.json "$SLACK_WEBHOOK" && rm -f .slack-payload.json || true'
     }
 }
