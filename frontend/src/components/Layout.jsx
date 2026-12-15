@@ -85,7 +85,7 @@ export default function Layout() {
             <div>
               <span className="font-bold text-lg tracking-tight text-white">EduTrack</span>
               <span className="block text-[10px] text-slate-400 uppercase tracking-wider">
-                LMS Platform
+                LMS Platform • v1.1
               </span>
             </div>
           </div>
