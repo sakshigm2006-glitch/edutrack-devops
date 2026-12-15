@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edutrack-config
+  namespace: edutrack
+data:
+  PORT: "5001"
+  NODE_ENV: "production"
+  UPLOAD_DIR: "uploads"
+  CLIENT_URL: "http://localhost:3000"
+  JWT_EXPIRES_IN: "7d"

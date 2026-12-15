@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edutrack-mongo
+  namespace: edutrack
+  labels:
+    app: edutrack-mongo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edutrack-mongo
+  template:
+    metadata:
+      labels:
+        app: edutrack-mongo
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:7
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - name: mongo-storage
+              mountPath: /data/db
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--eval", "db.adminCommand('ping')"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["mongosh", "--eval", "db.adminCommand('ping')"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+      volumes:
+        - name: mongo-storage
+          persistentVolumeClaim:
+            claimName: edutrack-mongo-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edutrack-mongo
+  namespace: edutrack
+spec:
+  selector:
+    app: edutrack-mongo
+  ports:
+    - port: 27017
+      targetPort: 27017
+  type: ClusterIP
